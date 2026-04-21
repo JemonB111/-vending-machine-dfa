@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<title>有穷自动机 · 自动售卖机模拟器</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d0f1a;--surface:#141622;--card:#1a1d2e;--border:#252840;
+  --accent:#7c6bff;--accent-dim:rgba(124,107,255,.18);
+  --green:#3fdd92;--green-dim:rgba(63,221,146,.15);
+  --yellow:#f7c948;--red:#ff5f7e;--text:#e4e8f5;--muted:#5a607a;
+  --radius:14px;--shadow:0 12px 40px rgba(0,0,0,.55);
+}
+html,body{min-height:100%;background:var(--bg);color:var(--text);
+  font-family:'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;}
+/* Header */
+.header{text-align:center;padding:28px 20px 18px;}
+.header h1{font-size:1.7rem;font-weight:800;
+  background:linear-gradient(120deg,#7c6bff,#a78bfa,#f0abfc);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+.header p{color:var(--muted);font-size:.82rem;margin-top:6px;}
+/* 布局 */
+.layout{display:grid;grid-template-columns:390px 1fr;gap:18px;
+  max-width:1160px;margin:0 auto;padding:0 18px 50px;}
+@media(max-width:820px){.layout{grid-template-columns:1fr;}}
+/* 卡片 */
+.card{background:var(--card);border:1px solid var(--border);
+  border-radius:var(--radius);padding:18px;box-shadow:var(--shadow);}
+.card-title{font-size:.69rem;font-weight:700;letter-spacing:.1em;
+  text-transform:uppercase;color:var(--muted);margin-bottom:12px;}
+/* ---- 左侧 ---- */
+.machine-col{display:flex;flex-direction:column;gap:14px;}
+/* 货架 */
+.shelf{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
+.prod{background:var(--surface);border:2px solid var(--border);border-radius:11px;
+  padding:12px 5px 9px;cursor:pointer;text-align:center;transition:all .15s;position:relative;}
+.prod:hover{border-color:var(--accent);background:var(--accent-dim);transform:translateY(-2px);}
+.prod.sel{border-color:var(--accent);background:var(--accent-dim);
+  box-shadow:0 0 0 3px rgba(124,107,255,.28);}
+.prod.sel::after{content:'✓';position:absolute;top:5px;right:7px;
+  font-size:.68rem;color:var(--accent);font-weight:700;}
+.prod-emoji{font-size:1.65rem;display:block;margin-bottom:5px;}
+.prod-name{font-size:.71rem;font-weight:600;display:block;}
+.prod-price{display:inline-block;margin-top:4px;padding:2px 7px;border-radius:20px;
+  font-size:.67rem;font-weight:700;background:rgba(247,201,72,.12);color:var(--yellow);}
+/* 屏幕 */
+.screen{background:#090b16;border:1px solid var(--border);border-radius:11px;padding:14px 16px;}
+.srow{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;}
+.slabel{font-size:.7rem;color:var(--muted);}
+.sval{font-size:.93rem;font-weight:700;font-family:monospace;}
+.sstate{color:var(--accent);font-size:1.2rem;}
+.smsg{font-size:.75rem;min-height:17px;margin-top:8px;padding-top:8px;
+  border-top:1px solid var(--border);}
+.ok{color:var(--green);}.warn{color:var(--yellow);}.err{color:var(--red);}
+/* 投币 */
+.coin-row{display:flex;gap:10px;}
+.cbtn{flex:1;height:50px;border:none;border-radius:11px;cursor:pointer;
+  font-size:.92rem;font-weight:700;color:#fff;
+  transition:transform .1s,box-shadow .1s;display:flex;align-items:center;justify-content:center;gap:5px;}
+.cbtn:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(0,0,0,.4);}
+.cbtn:active{transform:scale(.96);}
+.cbtn:disabled{opacity:.3;cursor:not-allowed;transform:none;}
+.c05{background:linear-gradient(135deg,#667eea,#764ba2);}
+.c10{background:linear-gradient(135deg,#f093fb,#f5576c);}
+.rbtn{width:100%;height:40px;border:1px solid var(--border);border-radius:10px;
+  background:transparent;color:var(--muted);cursor:pointer;font-size:.8rem;
+  transition:background .15s,color .15s;}
+.rbtn:hover{background:rgba(255,255,255,.06);color:var(--text);}
+/* 出货口 */
+.slot{background:#090b16;border:2px dashed var(--border);border-radius:11px;
+  min-height:68px;display:flex;align-items:center;justify-content:center;
+  transition:all .3s;position:relative;overflow:hidden;}
+.slot.active{border-color:var(--green);background:var(--green-dim);
+  animation:slotPop .5s ease;}
+@keyframes slotPop{0%{transform:scale(.97)}60%{transform:scale(1.02)}100%{transform:scale(1)}}
+.slot-item{font-size:2rem;animation:popIn .45s cubic-bezier(.36,.07,.19,.97);}
+@keyframes popIn{
+  0%{transform:scale(0) rotate(-12deg);opacity:0}
+  70%{transform:scale(1.12) rotate(2deg);opacity:1}
+  100%{transform:scale(1);opacity:1}}
+.slot-lbl{position:absolute;bottom:5px;font-size:.62rem;color:var(--muted);}
+/* ---- 右侧 ---- */
+.right-col{display:flex;flex-direction:column;gap:14px;}
+#dfasvg{width:100%;height:270px;display:block;}
+/* 步骤 */
+.steps-wrap{max-height:200px;overflow-y:auto;}
+.steps-wrap::-webkit-scrollbar{width:4px;}
+.steps-wrap::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px;}
+.steps{display:flex;flex-direction:column;}
+.step-item{display:grid;grid-template-columns:28px 1fr;gap:8px;
+  padding:9px 0;border-bottom:1px solid var(--border);align-items:start;}
+.step-item:last-child{border-bottom:none;}
+.step-num{width:26px;height:26px;border-radius:50%;background:var(--accent-dim);
+  color:var(--accent);font-size:.7rem;font-weight:700;display:flex;
+  align-items:center;justify-content:center;flex-shrink:0;}
+.step-num.ok{background:var(--green-dim);color:var(--green);}
+.step-content{font-size:.79rem;line-height:1.55;}
+.step-arrow{color:var(--accent);font-weight:700;font-family:monospace;}
+.step-arrow.ok{color:var(--green);}
+.step-sub{color:var(--muted);font-size:.73rem;margin-top:2px;}
+/* 转移表 */
+table{width:100%;border-collapse:collapse;font-size:.76rem;}
+thead th{padding:7px 8px;background:var(--accent-dim);color:var(--accent);
+  font-weight:600;text-align:center;}
+tbody td{padding:6px 8px;border-top:1px solid var(--border);
+  text-align:center;color:var(--muted);}
+tbody tr.cur td{background:rgba(124,107,255,.1);color:var(--text);font-weight:600;}
+tbody td:first-child{color:var(--text);font-weight:700;font-family:monospace;}
+/* 理论 */
+.theory-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;}
+.titem{background:rgba(255,255,255,.035);border-radius:9px;padding:11px;}
+.titem-lbl{font-size:.67rem;color:var(--muted);margin-bottom:4px;}
+.titem-val{font-size:.77rem;line-height:1.55;}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>有穷自动机（DFA）· 自动售卖机模拟器</h1>
+  <p>编译原理大作业 &nbsp;·&nbsp; 选择商品 → 投币 → 右侧实时观察 DFA 状态转换过程</p>
+</div>
+
+<div class="layout">
+
+<!-- ══ 左侧：售卖机 ══ -->
+<div class="machine-col">
+
+  <div class="card">
+    <div class="card-title">① 选择商品</div>
+    <div class="shelf" id="shelf"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">📺 机器显示屏</div>
+    <div class="screen">
+      <div class="srow">
+        <span class="slabel">当前 DFA 状态</span>
+        <span class="sval sstate" id="s-state">S0</span>
+      </div>
+      <div class="srow">
+        <span class="slabel">已投金额</span>
+        <span class="sval" id="s-inserted">¥ 0.0</span>
+      </div>
+      <div class="srow">
+        <span class="slabel">商品价格</span>
+        <span class="sval" id="s-price" style="color:var(--yellow)">— 未选择 —</span>
+      </div>
+      <div class="srow">
+        <span class="slabel">还需投入</span>
+        <span class="sval" id="s-need">请先选商品</span>
+      </div>
+      <div class="smsg" id="s-msg"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">② 投入硬币</div>
+    <div class="coin-row" style="margin-bottom:10px;">
+      <button class="cbtn c05" id="btn05" onclick="insertCoin(5)" disabled>🪙 0.5 元</button>
+      <button class="cbtn c10" id="btn10" onclick="insertCoin(10)" disabled>🪙 1 元</button>
+    </div>
+    <button class="rbtn" onclick="resetAll()">↺ 取消 / 重新开始</button>
+  </div>
+
+  <div class="card">
+    <div class="card-title">③ 出货口</div>
+    <div class="slot" id="slot">
+      <span style="color:var(--muted);font-size:.83rem;">等待出货…</span>
+      <span class="slot-lbl">出货口</span>
+    </div>
+  </div>
+
+</div>
+
+<!-- ══ 右侧：DFA 可视化 ══ -->
+<div class="right-col">
+
+  <div class="card">
+    <div class="card-title">DFA 状态转移图（当前状态实时高亮）</div>
+    <svg id="dfasvg" viewBox="0 0 720 270"></svg>
+  </div>
+
+  <div class="card">
+    <div class="card-title">状态转换历史</div>
+    <div class="steps-wrap">
+      <div class="steps" id="steps">
+        <div class="step-item">
+          <div class="step-num">0</div>
+          <div class="step-content">
+            初始状态 <span class="step-arrow">S0</span>（累计 0 元，等待投币）
+            <div class="step-sub">请先选择商品，然后投币</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">状态转移表 δ（当前行高亮）</div>
+    <table>
+      <thead>
+        <tr><th>状态</th><th>含义</th><th>输入 0.5元</th><th>输入 1元</th></tr>
+      </thead>
+      <tbody id="tbl"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="card-title">形式化定义 &nbsp; M = (Q, Σ, δ, q₀, F)</div>
+    <div class="theory-grid">
+      <div class="titem">
+        <div class="titem-lbl">状态集合 Q</div>
+        <div class="titem-val" id="th-Q">S0 ~ S6（共 7 个状态）</div>
+      </div>
+      <div class="titem">
+        <div class="titem-lbl">输入字母表 Σ</div>
+        <div class="titem-val">{ 0.5元, 1元 }</div>
+      </div>
+      <div class="titem">
+        <div class="titem-lbl">初始状态 q₀</div>
+        <div class="titem-val">S0（已投 0 元）</div>
+      </div>
+      <div class="titem">
+        <div class="titem-lbl">接受状态集 F</div>
+        <div class="titem-val" id="th-F">{ S6 }（已投 ≥ 3元，出货）</div>
+      </div>
+      <div class="titem" style="grid-column:1/-1;">
+        <div class="titem-lbl">转移函数 δ</div>
+        <div class="titem-val">δ(Sᵢ, coin) → Sⱼ，由二维状态转移表实现，查表时间复杂度 O(1)</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</div>
+
+<script>
+// ================================================================
+//  商品列表（价格单位：角，避免浮点精度问题）
+// ================================================================
+const PRODUCTS = [
+  {id:'cola',   emoji:'🥤', name:'可乐',   price:30},
+  {id:'water',  emoji:'💧', name:'矿泉水', price:20},
+  {id:'juice',  emoji:'🧃', name:'果汁',   price:35},
+  {id:'coffee', emoji:'☕', name:'咖啡',   price:50},
+  {id:'milk',   emoji:'🥛', name:'牛奶',   price:25},
+  {id:'tea',    emoji:'🍵', name:'绿茶',   price:15},
+];
+
+// ================================================================
+//  DFA 核心引擎
+//
+//  设计思路：
+//  - 状态 = 当前已投金额按 5角 为一格分档后的编号
+//    S0=0元, S1=0.5元, S2=1元, ... Sn=价格（接受状态）
+//  - 状态转移：δ(Sᵢ, coin) = S(i + coin/5角)，超过 Sn 则夹在 Sn
+//  - 进入接受状态 Sn → 触发出货 + 计算找零 + 重置
+// ================================================================
+let selProduct = null;   // 当前选中商品
+let inserted   = 0;      // 已投金额（角）
+let stepIdx    = 0;      // 步骤编号
+
+function maxState(price){ return price / 5; }   // 接受状态编号（整数）
+function toStateId(amount, price){
+  return 'S' + Math.min(Math.floor(amount / 5), maxState(price));
+}
+
+// ================================================================
+//  SVG 绘制
+// ================================================================
+const NS  = 'http://www.w3.org/2000/svg';
+const svg = document.getElementById('dfasvg');
+
+function getNodes(price){
+  const n   = maxState(price); // 状态数：S0~Sn
+  const cnt = n + 1;
+  const W=720, marginX=55;
+  // 最多展示 8 个节点，超过时最后节点代表"接受"
+  const show = Math.min(cnt, 8);
+  const spX  = (W - marginX*2) / Math.max(show-1, 1);
+  const nodes = [];
+  for(let i=0;i<show;i++){
+    const iReal = i === show-1 ? n : i;  // 最后节点对应真实接受状态
+    nodes.push({
+      id:    'S'+iReal,
+      idx:   iReal,
+      x:     marginX + i*spX,
+      y:     i%2===0 ? 170 : 85,
+      amt:   iReal*5,
+      isAcc: iReal===n,
+      label: 'S'+iReal,
+      sub:   iReal===n
+               ? '≥'+(price/10).toFixed(1)+'元'
+               : (iReal*0.5).toFixed(1)+'元',
+    });
+  }
+  return nodes;
+}
+
+function mk(tag,attrs){
+  const el=document.createElementNS(NS,tag);
+  Object.entries(attrs).forEach(([k,v])=>el.setAttribute(k,v));
+  return el;
+}
+
+function drawSVG(price, activeId){
+  svg.innerHTML='';
+  // defs
+  const defs=mk('defs',{});
+  defs.innerHTML=`
+    <marker id="arr"     markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><path d="M0,0 L0,7 L7,3.5z" fill="#353860"/></marker>
+    <marker id="arr-a"   markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><path d="M0,0 L0,7 L7,3.5z" fill="#7c6bff"/></marker>
+    <marker id="arr-g"   markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><path d="M0,0 L0,7 L7,3.5z" fill="#3fdd92"/></marker>
+    <filter id="glow"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
+  svg.appendChild(defs);
+
+  const nodes=getNodes(price);
+  const map={};
+  nodes.forEach(n=>map[n.id]=n);
+
+  // 起始指示箭头
+  const n0=nodes[0];
+  const si=mk('line',{x1:n0.x-38,y1:n0.y,x2:n0.x-28,y2:n0.y,
+    stroke:'#7c6bff','stroke-width':'2','marker-end':'url(#arr-a)'});
+  svg.appendChild(si);
+
+  // 画有向边：相邻节点之间各有 0.5元 和 1元 两条边
+  for(let i=0;i<nodes.length-1;i++){
+    const f=nodes[i];
+    const t1=nodes[i+1];
+    const t2=nodes[Math.min(i+2,nodes.length-1)];
+    drawEdge(f,t1,'0.5元',-1,0);
+    if(t2.id===t1.id)     drawEdge(f,t1,'1元', 1,14);
+    else                   drawEdge(f,t2,'1元', 1,0);
+  }
+
+  // 画节点（在边上方）
+  nodes.forEach(n=>{
+    const act = n.id===activeId;
+    const g   = mk('g',{});
+    if(n.isAcc){
+      g.appendChild(mk('circle',{cx:n.x,cy:n.y,r:31,fill:'none',
+        stroke: act?'#3fdd92':'rgba(63,221,146,.4)','stroke-width':'1.5'}));
+    }
+    const c=mk('circle',{cx:n.x,cy:n.y,r:24,
+      fill:   act?(n.isAcc?'rgba(63,221,146,.28)':'rgba(124,107,255,.3)'):'#141622',
+      stroke: act?(n.isAcc?'#3fdd92':'#7c6bff'):(n.isAcc?'rgba(63,221,146,.5)':'#2e3154'),
+      'stroke-width': act?'2.5':'1.8'});
+    if(act) c.setAttribute('filter','url(#glow)');
+    g.appendChild(c);
+
+    const tl=mk('text',{x:n.x,y:n.y-4,'text-anchor':'middle',
+      'dominant-baseline':'middle',
+      fill: act?(n.isAcc?'#3fdd92':'#a78bfa'):'#c4c9e0',
+      'font-size':'12','font-weight':'700','font-family':'monospace'});
+    tl.textContent=n.label;
+    g.appendChild(tl);
+
+    const ts=mk('text',{x:n.x,y:n.y+12,'text-anchor':'middle',
+      fill: act?(n.isAcc?'#3fdd92':'#7c6bff'):'#404565','font-size':'8'});
+    ts.textContent=n.sub;
+    g.appendChild(ts);
+
+    svg.appendChild(g);
+  });
+}
+
+function drawEdge(from,to,label,dir,off){
+  const r=24;
+  const dx=to.x-from.x, dy=to.y-from.y;
+  const d=Math.sqrt(dx*dx+dy*dy)||1;
+  const ux=dx/d, uy=dy/d, px=-uy, py=ux;
+  const bend=dir*25+off;
+  const mx=(from.x+to.x)/2+px*bend, my=(from.y+to.y)/2+py*bend;
+  const tx=to.x-ux*r, ty=to.y-uy*r;
+
+  const p=mk('path',{d:`M ${from.x+ux*r} ${from.y+uy*r} Q ${mx} ${my} ${tx} ${ty}`,
+    fill:'none',stroke:'#2e3154','stroke-width':'1.5','marker-end':'url(#arr)'});
+  svg.appendChild(p);
+
+  const lx=(from.x+to.x)/2+px*(bend+13), ly=(from.y+to.y)/2+py*(bend+13);
+  const t=mk('text',{x:lx,y:ly,'text-anchor':'middle','dominant-baseline':'middle',
+    fill:'#404565','font-size':'9'});
+  t.textContent=label;
+  svg.appendChild(t);
+}
+
+// ================================================================
+//  货架渲染
+// ================================================================
+function renderShelf(){
+  const shelf=document.getElementById('shelf');
+  shelf.innerHTML='';
+  PRODUCTS.forEach(p=>{
+    const div=document.createElement('div');
+    div.className='prod';
+    div.id='prod-'+p.id;
+    div.innerHTML=`<span class="prod-emoji">${p.emoji}</span>
+      <span class="prod-name">${p.name}</span>
+      <span class="prod-price">¥${(p.price/10).toFixed(1)}</span>`;
+    div.onclick=()=>selectProduct(p);
+    shelf.appendChild(div);
+  });
+}
+
+function selectProduct(p){
+  if(inserted>0){setMsg('请先按「取消/重新开始」再换商品','warn');return;}
+  selProduct=p;
+  document.querySelectorAll('.prod').forEach(d=>d.classList.remove('sel'));
+  document.getElementById('prod-'+p.id).classList.add('sel');
+  inserted=0;
+  updateScreen();
+  document.getElementById('btn05').disabled=false;
+  document.getElementById('btn10').disabled=false;
+  drawSVG(p.price,'S0');
+  buildTable(p.price);
+  hilightRow('S0');
+  // 更新形式化定义中的动态内容
+  const n=maxState(p.price);
+  document.getElementById('th-Q').textContent=`S0 ~ S${n}（共 ${n+1} 个状态）`;
+  document.getElementById('th-F').textContent=`{ S${n} }（已投 ≥ ¥${(p.price/10).toFixed(1)}，出货）`;
+  setMsg(`已选：${p.emoji} ${p.name}，请投入 ¥${(p.price/10).toFixed(1)}`,'ok');
+}
+
+// ================================================================
+//  投币逻辑
+// ================================================================
+function insertCoin(coinFen){
+  if(!selProduct){setMsg('请先选择商品！','warn');return;}
+
+  const prevAmt  = inserted;
+  const prevId   = toStateId(prevAmt, selProduct.price);
+
+  // DFA 状态转移：累加金额，超出接受状态则钳制
+  inserted = Math.min(inserted + coinFen, selProduct.price + 10);
+  const newId    = toStateId(inserted, selProduct.price);
+  const isAccept = inserted >= selProduct.price;
+
+  stepIdx++;
+  addStep(stepIdx, prevId, coinFen, newId, isAccept, inserted, selProduct);
+
+  updateScreen();
+  drawSVG(selProduct.price, newId);
+  hilightRow(newId);
+
+  if(isAccept){
+    const change = inserted - selProduct.price;
+    dispense(selProduct, change);
+    setMsg(`✅ 已出货！找零 ¥${(change/10).toFixed(1)}`,'ok');
+    document.getElementById('btn05').disabled=true;
+    document.getElementById('btn10').disabled=true;
+    setTimeout(()=>resetAll(true), 3500);
+  }
+}
+
+function dispense(p, changeFen){
+  const slot=document.getElementById('slot');
+  slot.innerHTML=`<span class="slot-item">${p.emoji}</span>
+    <span class="slot-lbl">取走商品 · 找零 ¥${(changeFen/10).toFixed(1)}</span>`;
+  slot.classList.add('active');
+}
+
+// ================================================================
+//  UI 更新
+// ================================================================
+function updateScreen(){
+  const p=selProduct;
+  document.getElementById('s-state').textContent =
+    p ? toStateId(inserted,p.price) : 'S0';
+  document.getElementById('s-inserted').textContent='¥ '+(inserted/10).toFixed(1);
+  if(p){
+    document.getElementById('s-price').textContent='¥ '+(p.price/10).toFixed(1);
+    const need=Math.max(0,p.price-inserted);
+    const el=document.getElementById('s-need');
+    el.textContent = need>0 ? '¥ '+(need/10).toFixed(1) : '✅ 金额充足';
+    el.className   = 'sval '+(need>0?'err':'ok');
+  } else {
+    document.getElementById('s-price').textContent='— 未选择 —';
+    const el=document.getElementById('s-need');
+    el.textContent='请先选商品'; el.className='sval';
+  }
+}
+
+function setMsg(txt,type){
+  const el=document.getElementById('s-msg');
+  el.textContent=txt; el.className='smsg '+(type||'');
+}
+
+function addStep(n, fromId, coinFen, toId, isDisp, newAmt, p){
+  const coinLabel = coinFen===5 ? '0.5元' : '1元';
+  const need = Math.max(0, p.price - newAmt);
+  const subTxt = isDisp
+    ? `🎉 触发出货！找零 ¥${((newAmt-p.price)/10).toFixed(1)}`
+    : `已投 ¥${(newAmt/10).toFixed(1)}，还需 ¥${(need/10).toFixed(1)}`;
+
+  const steps=document.getElementById('steps');
+  const div=document.createElement('div');
+  div.className='step-item';
+  div.innerHTML=`
+    <div class="step-num${isDisp?' ok':''}">${n}</div>
+    <div class="step-content">
+      投入 <strong style="color:var(--yellow)">${coinLabel}</strong>
+      &nbsp;&nbsp;
+      <span class="step-arrow">${fromId}</span>
+      &nbsp;─▶&nbsp;
+      <span class="step-arrow${isDisp?' ok':''}">${toId}</span>
+      <div class="step-sub">${subTxt}</div>
+    </div>`;
+  steps.appendChild(div);
+  const wrap=document.querySelector('.steps-wrap');
+  wrap.scrollTop=wrap.scrollHeight;
+}
+
+// ================================================================
+//  重置
+// ================================================================
+function resetAll(silent){
+  inserted=0; stepIdx=0; selProduct=null;
+  document.querySelectorAll('.prod').forEach(d=>d.classList.remove('sel'));
+  document.getElementById('btn05').disabled=true;
+  document.getElementById('btn10').disabled=true;
+  const slot=document.getElementById('slot');
+  slot.className='slot';
+  slot.innerHTML=`<span style="color:var(--muted);font-size:.83rem;">等待出货…</span>
+    <span class="slot-lbl">出货口</span>`;
+  document.getElementById('s-state').textContent='S0';
+  document.getElementById('s-inserted').textContent='¥ 0.0';
+  document.getElementById('s-price').textContent='— 未选择 —';
+  const sn=document.getElementById('s-need');
+  sn.textContent='请先选商品'; sn.className='sval';
+  if(!silent) document.getElementById('s-msg').textContent='';
+  document.getElementById('steps').innerHTML=`
+    <div class="step-item">
+      <div class="step-num">0</div>
+      <div class="step-content">
+        初始状态 <span class="step-arrow">S0</span>（累计 0 元，等待投币）
+        <div class="step-sub">请先选择商品，然后投币</div>
+      </div>
+    </div>`;
+  document.getElementById('th-Q').textContent='S0 ~ S6（共 7 个状态）';
+  document.getElementById('th-F').textContent='{ S6 }（已投 ≥ 3元，出货）';
+  drawSVG(30,'S0');
+  buildTable(30);
+  hilightRow('S0');
+}
+
+// ================================================================
+//  状态转移表
+// ================================================================
+function buildTable(price){
+  const tbody=document.getElementById('tbl');
+  tbody.innerHTML='';
+  const n=maxState(price);
+  for(let i=0;i<=n;i++){
+    const sid='S'+i;
+    const n05='S'+Math.min(i+1,n);
+    const n10='S'+Math.min(i+2,n);
+    const meaning= i===0?'初始（0元）': i===n?'接受（出货）': (i*0.5).toFixed(1)+'元';
+    const tr=document.createElement('tr');
+    tr.id='tr-'+sid;
+    tr.innerHTML=`<td>${sid}</td><td>${meaning}</td><td>${n05}</td><td>${n10}</td>`;
+    tbody.appendChild(tr);
+  }
+}
+
+function hilightRow(sid){
+  document.querySelectorAll('#tbl tr').forEach(r=>r.classList.remove('cur'));
+  const r=document.getElementById('tr-'+sid);
+  if(r){ r.classList.add('cur'); r.scrollIntoView({block:'nearest'}); }
+}
+
+// ── 初始化 ──
+renderShelf();
+drawSVG(30,'S0');
+buildTable(30);
+hilightRow('S0');
+</script>
+</body>
+</html>
